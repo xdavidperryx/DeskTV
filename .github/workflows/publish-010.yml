@@ -1,0 +1,50 @@
+name: Publish DeskTV 0.1.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-010.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'xdavidperryx/DeskTV' && github.event.head_commit.message == 'Publish verified DeskTV v0.1.0 and retire v0.1'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify, publish and retire the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,subprocess,time
+          root="repos/xdavidperryx/DeskTV/releases"
+          def api(route="",data=None):
+              args=["gh","api",root+route]
+              if data is not None: args+=["-X","PATCH","--input","-"]
+              return json.loads(subprocess.check_output(args,input=json.dumps(data).encode() if data else None))
+          hashes={"DeskTV-Setup-0.1.0-x64.exe":"3e304b929473d78054819264b45a330398b0d5a6351a362c4a56b6e406cdf9fd","DeskTV-0.1.0-portable.zip":"4d845ff48c2973535153e85c8171b99894f889e2b9cee4f9fd9e93889d40447f","SHA256SUMS.txt":"cb85ca089b01a68e72b37bc2c4ced98c17cb07f42324d1a20dae37493e7e299d"}
+          def verify(r):
+              assert r["id"]==482529559 and r["tag_name"]=="v0.1.0"
+              assert {a["name"] for a in r["assets"]}==set(hashes)
+              for a in r["assets"]:
+                  data=subprocess.check_output(["gh","api",root+"/assets/"+str(a["id"]),"-H","Accept: application/octet-stream"])
+                  assert hashlib.sha256(data).hexdigest()==hashes[a["name"]]
+                  print("Verified",a["name"],flush=True)
+          route="/482529559"
+          r=api(route)
+          verify(r)
+          old=next((x for x in api() if x["tag_name"]=="v0.1" and not x["draft"]),None)
+          if r["draft"]:
+              api(route,dict(draft=False,prerelease=False,make_latest="true",target_commitish="1ea7c2e2d59da7fa050e3c9b2afc3323a2a2259342554a67c689629e29e28951"))
+          time.sleep(3)
+          new=api("/tags/v0.1.0")
+          assert not new["draft"] and not new["prerelease"] and api("/latest")["id"]==new["id"]
+          verify(new)
+          print("Published",new["html_url"],flush=True)
+          if old:
+              oldroute="/"+str(old["id"])
+              assert api(oldroute)["tag_name"]=="v0.1" and old["id"]!=new["id"]
+              subprocess.run(["gh","api",root+oldroute,"-X","DELETE"],check=True)
+          remaining=api()
+          assert all(x["tag_name"]!="v0.1" for x in remaining)
+          print("Remaining releases",[x["tag_name"] for x in remaining])
+          PY
