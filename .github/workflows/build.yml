@@ -7,21 +7,23 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Record checked-out revision
+        run: git rev-parse HEAD
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - name: Install packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y nsis
-          go install github.com/akavel/rsrc@v0.10.2
+          sudo apt-get install -y nsis zip
+          go install github.com/tc-hib/go-winres@v0.3.3
       - name: Test and package
         run: |
           bash build.sh
-          mkdir -p dist
-          makensis -WX installer/DeskTV.nsi
-          cd dist
-          sha256sum *.exe > SHA256SUMS.txt
+          bash package.sh
       - uses: actions/upload-artifact@v4
         with:
           name: DeskTV-Windows-x64
@@ -49,9 +51,10 @@ jobs:
             if ($proc.ExitCode -ne 0) { throw "Exit code $($proc.ExitCode)" }
           }
           Invoke-Installer $installer
-          foreach ($name in 'DeskTV.exe','Live.exe','PC.exe','TV.exe','Uninstall.exe','README.md') {
+          foreach ($name in 'DeskTV.exe','Live.exe','PC.exe','TV.exe','Uninstall.exe','README.md','LICENSE','Licenses.txt') {
             if (!(Test-Path "$app\$name")) { throw "Missing $name" }
           }
+          if ((Get-Item "$app\DeskTV.exe").VersionInfo.ProductVersion -ne '0.1.0') { throw 'Incorrect product version' }
           if (!(Test-Path $link) -or (Test-Path $startup)) { throw 'Unexpected shortcut state' }
           $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
           if ($s.Arguments -ne 'setup' -or $s.TargetPath -ne "$app\DeskTV.exe") { throw 'Bad wizard link' }
@@ -62,3 +65,59 @@ jobs:
           Invoke-Installer "$app\Uninstall.exe"
           if ((Test-Path $link) -or (Test-Path "$app\DeskTV.exe")) { throw 'Removal failed' }
           if ((Get-Content "$data\Desk.json") -ne 'sentinel') { throw 'Removal lost data' }
+  draft:
+    needs: smoke
+    if: github.event_name == 'push' && github.repository == 'xdavidperryx/DeskTV' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Prepare DeskTV v0.1.0 and refresh the unpublished preview'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DeskTV-Windows-x64
+      - name: Refresh existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          sha256sum -c SHA256SUMS.txt
+          python3 - <<'PY'
+          import json, os, subprocess, hashlib, pathlib, re
+          repo = "repos/" + os.environ["GH_REPO"]
+          def api(route, data=None):
+              cmd = ["gh","api",repo+route]
+              if data is not None:
+                  cmd += ["-X","PATCH","--input","-"]
+              return json.loads(subprocess.check_output(cmd,input=json.dumps(data).encode() if data else None))
+          tags = {"v0.1","v0.1.0","0.1","0.1.0","v4.8.1"}
+          drafts = [r for r in api("/releases") if r["draft"] and r["tag_name"] in tags]
+          if len(drafts)!=1:
+              raise SystemExit("Expected exactly one matching preview draft")
+          r=drafts[0]
+          path="/releases/"+str(r["id"])
+          def check():
+              current=api(path)
+              if not current["draft"]:
+                  raise SystemExit("Release is no longer a draft")
+              return current
+          title=re.sub(r'(?<![\d.])(?:4\.8\.1|0\.1(?!\.\d))(?!\d)',"0.1.0",r["name"] or "DeskTV v0.1.0")
+          body=re.sub(r'(?<![\d.])(?:4\.8\.1|0\.1(?!\.\d))(?!\d)',"0.1.0",r["body"] or "")
+          check()
+          api(path,dict(tag_name="v0.1.0",name=title,body=body,target_commitish="main",draft=True,prerelease=True))
+          files=["DeskTV-Setup-0.1.0-x64.exe","DeskTV-0.1.0-portable.zip","SHA256SUMS.txt"]
+          check()
+          subprocess.run(["gh","release","upload","v0.1.0",*files,"--clobber"],check=True)
+          assets=check()["assets"]
+          for name in files:
+              a=next(a for a in assets if a["name"]==name)
+              data=subprocess.check_output(["gh","api",repo+"/releases/assets/"+str(a["id"]),"-H","Accept: application/octet-stream"])
+              if data!=pathlib.Path(name).read_bytes():
+                  raise SystemExit("Upload verification failed for "+name)
+              print(name,hashlib.sha256(data).hexdigest())
+          for a in assets:
+              if a["name"] in {"DeskTV-Setup-4.8.1-x64.exe","DeskTV-4.8.1-portable.zip","DeskTV-Setup-0.1-x64.exe","DeskTV-0.1-portable.zip"}:
+                  check()
+                  subprocess.run(["gh","api","-X","DELETE",repo+"/releases/assets/"+str(a["id"])],check=True)
+          print(check()["html_url"])
+          PY

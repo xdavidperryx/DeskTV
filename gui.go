@@ -399,7 +399,7 @@ func settings(dir string, tv, wizard bool) {
 			}
 			label := func(x, y, b int, s string, f, c uintptr) { text(dc, region(x, y, b, 24), s, f, c, 0) }
 			text(dc, region(30, 15, 520, 48), "Google TV", title, black, 0)
-			text(dc, region(480, 21, 222, 36), "DeskTV  4.8.1", small, muted, 2)
+			text(dc, region(480, 21, 222, 36), "DeskTV  0.1.0", small, muted, 2)
 			label(34, 88, 375, "TV address", body, black)
 			label(445, 88, 260, "Pairing code", body, black)
 			label(34, 161, 668, statusText, small, blue)

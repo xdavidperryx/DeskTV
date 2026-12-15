@@ -4,14 +4,14 @@
 
 Leave the HDMI cable plugged in. DeskTV remembers two layouts, one for your monitors and one for your TV. When you sit down on the couch, one shortcut can wake the TV, select HDMI 1, turn off the desk displays in Windows, route sound to the TV and open Steam Big Picture. Use the same shortcut to return to your desk.
 
-**Windows 10/11 x64** · **4.8.1 preview** · [Setup](#first-run) · [TV support](#tv-compatibility) · [Recovery](#recovery) · [Build](#build-from-source)
+**Windows 10/11 x64** · **0.1.0 preview** · [Setup](#first-run) · [TV support](#tv-compatibility) · [Recovery](#recovery) · [Build](#build-from-source)
 
 > [!IMPORTANT]
 > Keep a keyboard nearby for the first switch. After setup, **Ctrl + Alt + D** restores the desk while DeskTV is running. Windows can detect a TV even when it is showing the wrong input.
 
 ## Install
 
-1. Download **DeskTV-Setup-4.8.1-x64.exe** from the GitHub release assets. This preview is unsigned. Check the publisher's release checksum before running it. If Windows blocks the file, verify its origin before proceeding.
+1. Download **DeskTV-Setup-0.1.0-x64.exe** from the GitHub release assets. This preview is unsigned. Check the publisher's release checksum before running it. If Windows blocks the file, verify its origin before proceeding.
 2. Run the installer under your usual Windows account. It installs in `%LOCALAPPDATA%\Programs\DeskTV`.
 3. Choose whether to start DeskTV at sign-in and whether to add a desktop shortcut. Both options start unchecked. Choose sign-in if you want controller or keyboard shortcuts available after restarting.
 4. Leave **Start DeskTV and set up missing display profiles** checked and click **Finish**. If both profile files already exist, DeskTV starts in the notification area.
@@ -102,17 +102,15 @@ Exit DeskTV and uninstall through Windows **Installed apps**. Your data folder s
 
 ## Build from source
 
-On Linux with Go 1.24.4 or newer, NSIS 3 and Bash installed, run from the repository root.
+On Linux with Go 1.24.4 or newer, NSIS 3, zip and Bash installed, run from the repository root.
 
 ```bash
-go install github.com/akavel/rsrc@v0.10.2
+go install github.com/tc-hib/go-winres@v0.3.3
 export PATH="$(go env GOPATH)/bin:$PATH"
 bash build.sh
-mkdir -p dist
-makensis -WX installer/DeskTV.nsi
-sha256sum dist/*.exe
+bash package.sh
 ```
 
-The build runs logic tests and Windows vet checks before cross-compiling the x64 executables. The installer appears in `dist/`. For automation, DeskTV.exe accepts `setup`, `tray`, `toggle`, `desk`, `tv`, `settings`, `google`, `saveDesk` and `saveTV`. Third-party notices are in Licenses.txt.
+The build runs logic tests and Windows vet checks before cross-compiling the x64 executables. The installer appears in `dist/`. For automation, DeskTV.exe accepts `setup`, `tray`, `toggle`, `desk`, `tv`, `settings`, `google`, `saveDesk` and `saveTV`. DeskTV is distributed under the MIT license (LICENSE). Third-party notices are in Licenses.txt.
 
 **Testing another TV?** Open a compatibility issue with the exact model, region, firmware, connection type, HDMI port and results for pairing, wake, input selection and standby. Remove IP addresses, pairing codes and device IDs from screenshots or logs.

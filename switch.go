@@ -180,7 +180,7 @@ func main() {
 		return
 	}
 	report, _ = os.Create(filepath.Join(dir, "LastSwitch.txt"))
-	trace("DeskTV 4.8.1   %s", action)
+	trace("DeskTV 0.1.0   %s", action)
 	cur, readErr := readCurrent()
 	if len(cur.Paths) == 0 && action != "desk" {
 		panic(fmt.Errorf("Reading displays: %w", readErr))
