@@ -1,0 +1,64 @@
+name: DeskTV preview
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis
+          go install github.com/akavel/rsrc@v0.10.2
+      - name: Test and package
+        run: |
+          bash build.sh
+          mkdir -p dist
+          makensis -WX installer/DeskTV.nsi
+          cd dist
+          sha256sum *.exe > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeskTV-Windows-x64
+          path: dist/
+          if-no-files-found: error
+  smoke:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DeskTV-Windows-x64
+      - name: Check fresh install, reinstall and removal
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = (Get-Item .\DeskTV-Setup-*-x64.exe).FullName
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\DeskTV'
+          $data = Join-Path $env:LOCALAPPDATA 'DeskPlusTV'
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'DeskTV\Display setup.lnk'
+          $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'DeskTV tray.lnk'
+          function Invoke-Installer($path) {
+            $proc = Start-Process -FilePath $path -ArgumentList '/S' -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "Exit code $($proc.ExitCode)" }
+          }
+          Invoke-Installer $installer
+          foreach ($name in 'DeskTV.exe','Live.exe','PC.exe','TV.exe','Uninstall.exe','README.md') {
+            if (!(Test-Path "$app\$name")) { throw "Missing $name" }
+          }
+          if (!(Test-Path $link) -or (Test-Path $startup)) { throw 'Unexpected shortcut state' }
+          $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          if ($s.Arguments -ne 'setup' -or $s.TargetPath -ne "$app\DeskTV.exe") { throw 'Bad wizard link' }
+          New-Item -ItemType Directory -Path $data -Force | Out-Null
+          Set-Content "$data\Desk.json" 'sentinel'
+          Invoke-Installer $installer
+          if ((Get-Content "$data\Desk.json") -ne 'sentinel') { throw 'Upgrade lost data' }
+          Invoke-Installer "$app\Uninstall.exe"
+          if ((Test-Path $link) -or (Test-Path "$app\DeskTV.exe")) { throw 'Removal failed' }
+          if ((Get-Content "$data\Desk.json") -ne 'sentinel') { throw 'Removal lost data' }
