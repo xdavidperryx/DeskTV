@@ -69,7 +69,7 @@ jobs:
           if ((Get-Content "$data\Desk.json") -ne 'sentinel') { throw 'Removal lost data' }
   draft:
     needs: smoke
-    if: github.event_name == 'push' && github.repository == 'xdavidperryx/DeskTV' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Recognize the initial DeskTV draft by title or assets'
+    if: github.event_name == 'push' && github.repository == 'xdavidperryx/DeskTV' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Stage the verified v0.1.0 release as an unpublished draft'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -77,7 +77,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: DeskTV-Windows-x64
-      - name: Refresh existing draft only
+      - name: Stage preview without publishing
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -103,6 +103,30 @@ jobs:
           drafts = [r for r in pending if matches(r)]
           if len(pending)==1 and not drafts and not pending[0]["tag_name"]:
               drafts=pending
+          if not pending:
+              if any(x["tag_name"] in tags for x in api("/releases?per_page=100")):
+                  raise SystemExit("A matching release is already published")
+              description="""## DeskTV v0.1.0
+          Switch between your desk monitors and TV from the Windows tray, keyboard or an Xbox-compatible controller.
+
+          ### Downloads
+          - **DeskTV-Setup-0.1.0-x64.exe** includes guided display setup, optional startup and an uninstaller.
+          - **DeskTV-0.1.0-portable.zip** can be extracted to a folder. Run DeskTV.exe setup from a terminal for first-time setup.
+          - **SHA256SUMS.txt** contains checksums for both downloads.
+
+          ### Features
+          - Save multi-monitor and TV layouts with automatic recovery if a switch fails.
+          - Choose audio outputs and HDR settings for each layout.
+          - Launch Steam Big Picture on controller switches only, every TV switch or never.
+          - Pair a TCL Google TV for optional network wake, HDMI 1 selection and standby on return.
+
+          ### Compatibility
+          Windows 10 or 11, x64. TV automation has been tested on a TCL QM7K using Wi-Fi and HDMI 1. Other models need testing. Samsung support is planned.
+
+          This preview is unsigned. Windows may display a SmartScreen warning. See the README for setup and recovery instructions. Please report issues with your TV model and Windows version."""
+              data=dict(tag_name="v0.1.0",target_commitish="main",name="DeskTV v0.1.0 — Initial Public Release",draft=True,prerelease=True,body=description)
+              drafts=[json.loads(subprocess.check_output(["gh","api",repo+"/releases","-X","POST","--input","-"],input=json.dumps(data).encode()))]
+              print("Created unpublished draft",drafts[0]["id"],flush=True)
           if len(drafts)!=1:
               raise SystemExit("Expected exactly one matching preview draft")
           r=drafts[0]
