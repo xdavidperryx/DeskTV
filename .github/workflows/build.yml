@@ -69,7 +69,7 @@ jobs:
           if ((Get-Content "$data\Desk.json") -ne 'sentinel') { throw 'Removal lost data' }
   draft:
     needs: smoke
-    if: github.event_name == 'push' && github.repository == 'xdavidperryx/DeskTV' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Use SHA-256 Git checkout and verify the v0.1.0 revision'
+    if: github.event_name == 'push' && github.repository == 'xdavidperryx/DeskTV' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Recognize the initial DeskTV draft by title or assets'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -93,7 +93,16 @@ jobs:
                   cmd += ["-X","PATCH","--input","-"]
               return json.loads(subprocess.check_output(cmd,input=json.dumps(data).encode() if data else None))
           tags = {"v0.1","v0.1.0","0.1","0.1.0","v4.8.1"}
-          drafts = [r for r in api("/releases") if r["draft"] and r["tag_name"] in tags]
+          pending = [r for r in api("/releases?per_page=100") if r["draft"]]
+          print("Draft count",len(pending))
+          def matches(r):
+              version = (r["tag_name"] or "").strip().lower()
+              title = (r["name"] or "").lower()
+              files = [a["name"].lower() for a in r["assets"]]
+              return version in tags or any(n.startswith("desktv-") and n.endswith((".exe",".zip")) for n in files) or ("desktv" in title and ("0.1" in title or "initial" in title))
+          drafts = [r for r in pending if matches(r)]
+          if len(pending)==1 and not drafts and not pending[0]["tag_name"]:
+              drafts=pending
           if len(drafts)!=1:
               raise SystemExit("Expected exactly one matching preview draft")
           r=drafts[0]
@@ -105,6 +114,8 @@ jobs:
               return current
           title=re.sub(r'(?<![\d.])(?:4\.8\.1|0\.1(?!\.\d))(?!\d)',"0.1.0",r["name"] or "DeskTV v0.1.0")
           body=re.sub(r'(?<![\d.])(?:4\.8\.1|0\.1(?!\.\d))(?!\d)',"0.1.0",r["body"] or "")
+          if not title.strip() or "0.1.0" not in title:
+              title="DeskTV v0.1.0 — Initial Public Release"
           check()
           api(path,dict(tag_name="v0.1.0",name=title,body=body,target_commitish="main",draft=True,prerelease=True))
           files=["DeskTV-Setup-0.1.0-x64.exe","DeskTV-0.1.0-portable.zip","SHA256SUMS.txt"]
