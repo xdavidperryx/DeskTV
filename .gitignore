@@ -1,0 +1,11 @@
+*.exe
+*.syso
+*.zip
+*.bak
+*.lnk
+*.bin
+*.json
+LastSwitch.txt
+dist/
+.vscode/
+.idea/
