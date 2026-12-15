@@ -7,11 +7,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
         with:
           ref: ${{ github.ref }}
           persist-credentials: false
       - name: Record checked-out revision
-        run: git rev-parse HEAD
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -67,7 +69,7 @@ jobs:
           if ((Get-Content "$data\Desk.json") -ne 'sentinel') { throw 'Removal lost data' }
   draft:
     needs: smoke
-    if: github.event_name == 'push' && github.repository == 'xdavidperryx/DeskTV' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Prepare DeskTV v0.1.0 and refresh the unpublished preview'
+    if: github.event_name == 'push' && github.repository == 'xdavidperryx/DeskTV' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Use SHA-256 Git checkout and verify the v0.1.0 revision'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
