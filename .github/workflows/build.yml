@@ -69,7 +69,7 @@ jobs:
           if ((Get-Content "$data\Desk.json") -ne 'sentinel') { throw 'Removal lost data' }
   draft:
     needs: smoke
-    if: github.event_name == 'push' && github.repository == 'xdavidperryx/DeskTV' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Stage the verified v0.1.0 release as an unpublished draft'
+    if: github.event_name == 'push' && github.repository == 'xdavidperryx/DeskTV' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Keep published tags intact and stage only the unused v0.1.0 tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -92,20 +92,15 @@ jobs:
               if data is not None:
                   cmd += ["-X","PATCH","--input","-"]
               return json.loads(subprocess.check_output(cmd,input=json.dumps(data).encode() if data else None))
-          tags = {"v0.1","v0.1.0","0.1","0.1.0","v4.8.1"}
-          pending = [r for r in api("/releases?per_page=100") if r["draft"]]
-          print("Draft count",len(pending))
-          def matches(r):
-              version = (r["tag_name"] or "").strip().lower()
-              title = (r["name"] or "").lower()
-              files = [a["name"].lower() for a in r["assets"]]
-              return version in tags or any(n.startswith("desktv-") and n.endswith((".exe",".zip")) for n in files) or ("desktv" in title and ("0.1" in title or "initial" in title))
-          drafts = [r for r in pending if matches(r)]
-          if len(pending)==1 and not drafts and not pending[0]["tag_name"]:
-              drafts=pending
-          if not pending:
-              if any(x["tag_name"] in tags for x in api("/releases?per_page=100")):
-                  raise SystemExit("A matching release is already published")
+          releases=api("/releases?per_page=100")
+          for release in releases:
+              if not release["draft"]:
+                  print("Published", release["html_url"],release["tag_name"],[a["name"] for a in release["assets"]],flush=True)
+          if any(r["tag_name"]=="v0.1.0" and not r["draft"] for r in releases):
+              print("v0.1.0 is already public. Skipping draft creation.")
+              raise SystemExit(0)
+          drafts=[r for r in releases if r["tag_name"]=="v0.1.0" and r["draft"]]
+          if not drafts:
               description="""## DeskTV v0.1.0
           Switch between your desk monitors and TV from the Windows tray, keyboard or an Xbox-compatible controller.
 
@@ -136,12 +131,6 @@ jobs:
               if not current["draft"]:
                   raise SystemExit("Release is no longer a draft")
               return current
-          title=re.sub(r'(?<![\d.])(?:4\.8\.1|0\.1(?!\.\d))(?!\d)',"0.1.0",r["name"] or "DeskTV v0.1.0")
-          body=re.sub(r'(?<![\d.])(?:4\.8\.1|0\.1(?!\.\d))(?!\d)',"0.1.0",r["body"] or "")
-          if not title.strip() or "0.1.0" not in title:
-              title="DeskTV v0.1.0 — Initial Public Release"
-          check()
-          api(path,dict(tag_name="v0.1.0",name=title,body=body,target_commitish="main",draft=True,prerelease=True))
           files=["DeskTV-Setup-0.1.0-x64.exe","DeskTV-0.1.0-portable.zip","SHA256SUMS.txt"]
           check()
           subprocess.run(["gh","release","upload","v0.1.0",*files,"--clobber"],check=True)
@@ -152,9 +141,5 @@ jobs:
               if data!=pathlib.Path(name).read_bytes():
                   raise SystemExit("Upload verification failed for "+name)
               print(name,hashlib.sha256(data).hexdigest())
-          for a in assets:
-              if a["name"] in {"DeskTV-Setup-4.8.1-x64.exe","DeskTV-4.8.1-portable.zip","DeskTV-Setup-0.1-x64.exe","DeskTV-0.1-portable.zip"}:
-                  check()
-                  subprocess.run(["gh","api","-X","DELETE",repo+"/releases/assets/"+str(a["id"])],check=True)
           print(check()["html_url"])
           PY
